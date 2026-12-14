@@ -9,6 +9,7 @@ import {
   CheckCircle,
   AlertCircle,
   BookOpen,
+  Pencil,
   X,
 } from "lucide-react";
 import styles from "./page.module.css";
@@ -41,6 +42,12 @@ export default function GestionUsuarios() {
   const [cursoEmpleado, setCursoEmpleado] = useState<Empleado | null>(null);
   const [cursosAsignados, setCursosAsignados] = useState<Set<string>>(new Set());
   const [savingCursos, setSavingCursos] = useState(false);
+
+  // Modal: editar datos del empleado
+  const [editEmpleado, setEditEmpleado] = useState<Empleado | null>(null);
+  const [editForm, setEditForm] = useState({ nombreCompleto: "", cargo: "" });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
 
   // Modal: añadir empleado nuevo
   const [showAddEmpleadoModal, setShowAddEmpleadoModal] = useState(false);
@@ -162,6 +169,47 @@ export default function GestionUsuarios() {
       setAddEmpleadoError(error.message);
     } finally {
       setCreatingEmpleado(false);
+    }
+  };
+
+  // ── Editar datos del empleado ───────────────────────────────────
+  const openEditModal = (emp: Empleado) => {
+    setEditEmpleado(emp);
+    setEditForm({ nombreCompleto: emp.nombreCompleto, cargo: emp.cargo || "" });
+    setEditError("");
+  };
+
+  const handleGuardarEdicion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editEmpleado) return;
+    setSavingEdit(true);
+    setEditError("");
+    try {
+      const res = await fetch("/api/admin/update-employee", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          empleadoId: editEmpleado.id,
+          nombreCompleto: editForm.nombreCompleto,
+          cargo: editForm.cargo,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error al guardar los cambios");
+
+      setEmpleados((prev) =>
+        prev.map((emp) =>
+          emp.id === editEmpleado.id
+            ? { ...emp, nombreCompleto: editForm.nombreCompleto.trim(), cargo: editForm.cargo.trim() }
+            : emp
+        )
+      );
+      setEditEmpleado(null);
+    } catch (error: any) {
+      setEditError(error.message);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -313,6 +361,13 @@ export default function GestionUsuarios() {
                         )}
                       </td>
                       <td style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                        <button
+                          className={styles.cancelBtn}
+                          onClick={() => openEditModal(emp)}
+                          style={{ display: "flex", alignItems: "center", gap: "6px" }}
+                        >
+                          <Pencil size={14} /> Editar
+                        </button>
                         {!isRegistered && (
                           <button
                             className={styles.createBtn}
@@ -382,6 +437,105 @@ export default function GestionUsuarios() {
                   </button>
                   <button type="submit" className={styles.createBtn} disabled={isCreating}>
                     {isCreating ? "Creando..." : "Confirmar y Crear Cuenta"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* ══════════════════════════════════════════════════════════
+          Modal: Editar datos del empleado
+      ══════════════════════════════════════════════════════════ */}
+      {editEmpleado &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className={styles.overlay}>
+            <div className={styles.modal}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "8px",
+                }}
+              >
+                <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
+                  <Pencil size={18} color="var(--primary)" />
+                  Editar Empleado
+                </h3>
+                <button
+                  onClick={() => setEditEmpleado(null)}
+                  style={{ background: "none", border: "none", cursor: "pointer" }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <p style={{ fontSize: "13px", color: "#64748b", marginBottom: "20px" }}>
+                Corrige el nombre o el cargo del empleado. El documento (
+                <strong>{editEmpleado.id}</strong>) no se puede cambiar porque identifica su
+                cuenta y cursos.
+              </p>
+
+              <form onSubmit={handleGuardarEdicion}>
+                <div className={styles.inputGroup}>
+                  <label>Nombre Completo *</label>
+                  <input
+                    type="text"
+                    className={styles.searchInput}
+                    value={editForm.nombreCompleto}
+                    onChange={(e) =>
+                      setEditForm((f) => ({ ...f, nombreCompleto: e.target.value }))
+                    }
+                    style={{ width: "100%", boxSizing: "border-box" }}
+                    required
+                  />
+                </div>
+
+                <div className={styles.inputGroup}>
+                  <label>Cargo</label>
+                  <input
+                    type="text"
+                    className={styles.searchInput}
+                    placeholder="Ej: Operario de producción"
+                    value={editForm.cargo}
+                    onChange={(e) => setEditForm((f) => ({ ...f, cargo: e.target.value }))}
+                    style={{ width: "100%", boxSizing: "border-box" }}
+                  />
+                </div>
+
+                {editError && (
+                  <div
+                    style={{
+                      background: "#fef2f2",
+                      border: "1px solid #fca5a5",
+                      borderRadius: "8px",
+                      padding: "10px 14px",
+                      fontSize: "13px",
+                      color: "#dc2626",
+                      marginBottom: "16px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "8px",
+                    }}
+                  >
+                    <AlertCircle size={14} />
+                    {editError}
+                  </div>
+                )}
+
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.cancelBtn}
+                    onClick={() => setEditEmpleado(null)}
+                    disabled={savingEdit}
+                  >
+                    Cancelar
+                  </button>
+                  <button type="submit" className={styles.createBtn} disabled={savingEdit}>
+                    {savingEdit ? "Guardando..." : "Guardar cambios"}
                   </button>
                 </div>
               </form>
