@@ -13,7 +13,7 @@ const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
 
 export async function POST(request: Request) {
   try {
-    const { empleadoId, nombreCompleto, cargo } = await request.json();
+    const { empleadoId, nombreCompleto, cargo, email, password } = await request.json();
 
     if (!serviceRoleKey) {
       return NextResponse.json(
@@ -47,6 +47,41 @@ export async function POST(request: Request) {
       .from('usuarios')
       .update({ nombre_completo: nombreCompleto.trim() })
       .eq('empleado_id', empleadoId);
+
+    // Si se pidió cambiar el correo de acceso y/o la contraseña, se aplican sobre la
+    // cuenta de Supabase Auth vinculada (si el empleado ya tiene cuenta en la Academia).
+    if (email?.trim() || password?.trim()) {
+      const { data: usuario, error: usuarioError } = await supabaseAdmin
+        .schema('academia')
+        .from('usuarios')
+        .select('id')
+        .eq('empleado_id', empleadoId)
+        .maybeSingle();
+
+      if (usuarioError) throw new Error(`Error buscando la cuenta: ${usuarioError.message}`);
+      if (!usuario) {
+        throw new Error(
+          'Este empleado todavía no tiene cuenta en la Academia; usa "Generar" para crearla.'
+        );
+      }
+
+      const authUpdates: { email?: string; password?: string; email_confirm?: boolean } = {};
+      if (email?.trim()) {
+        authUpdates.email = email.trim().toLowerCase();
+        authUpdates.email_confirm = true;
+      }
+      if (password?.trim()) {
+        authUpdates.password = password.trim();
+      }
+
+      const { error: authUpdateError } = await supabaseAdmin.auth.admin.updateUserById(
+        usuario.id,
+        authUpdates
+      );
+      if (authUpdateError) {
+        throw new Error(`Error actualizando el acceso: ${authUpdateError.message}`);
+      }
+    }
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error: any) {

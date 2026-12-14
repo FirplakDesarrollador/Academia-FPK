@@ -45,7 +45,9 @@ export default function GestionUsuarios() {
 
   // Modal: editar datos del empleado
   const [editEmpleado, setEditEmpleado] = useState<Empleado | null>(null);
-  const [editForm, setEditForm] = useState({ nombreCompleto: "", cargo: "" });
+  const [editForm, setEditForm] = useState({ nombreCompleto: "", cargo: "", email: "", password: "" });
+  const [editIsRegistered, setEditIsRegistered] = useState(false);
+  const [loadingEditAccount, setLoadingEditAccount] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -173,10 +175,27 @@ export default function GestionUsuarios() {
   };
 
   // ── Editar datos del empleado ───────────────────────────────────
-  const openEditModal = (emp: Empleado) => {
+  const openEditModal = async (emp: Empleado) => {
     setEditEmpleado(emp);
-    setEditForm({ nombreCompleto: emp.nombreCompleto, cargo: emp.cargo || "" });
+    setEditForm({ nombreCompleto: emp.nombreCompleto, cargo: emp.cargo || "", email: "", password: "" });
+    setEditIsRegistered(false);
     setEditError("");
+
+    if (usuariosAcademia.includes(String(emp.id))) {
+      setLoadingEditAccount(true);
+      try {
+        const res = await fetch(`/api/admin/get-employee-account?empleadoId=${emp.id}`);
+        const data = await res.json();
+        if (res.ok && data.registered) {
+          setEditIsRegistered(true);
+          setEditForm((f) => ({ ...f, email: data.email || "" }));
+        }
+      } catch (err) {
+        console.error("Error cargando la cuenta del empleado:", err);
+      } finally {
+        setLoadingEditAccount(false);
+      }
+    }
   };
 
   const handleGuardarEdicion = async (e: React.FormEvent) => {
@@ -192,6 +211,8 @@ export default function GestionUsuarios() {
           empleadoId: editEmpleado.id,
           nombreCompleto: editForm.nombreCompleto,
           cargo: editForm.cargo,
+          email: editIsRegistered ? editForm.email : undefined,
+          password: editIsRegistered ? editForm.password : undefined,
         }),
       });
 
@@ -504,6 +525,46 @@ export default function GestionUsuarios() {
                     style={{ width: "100%", boxSizing: "border-box" }}
                   />
                 </div>
+
+                {loadingEditAccount && (
+                  <p style={{ fontSize: "13px", color: "#64748b" }}>Cargando datos de acceso...</p>
+                )}
+
+                {!loadingEditAccount && editIsRegistered && (
+                  <>
+                    <div className={styles.inputGroup}>
+                      <label>Correo de acceso</label>
+                      <input
+                        type="text"
+                        className={styles.searchInput}
+                        placeholder="correo@firplak.com"
+                        value={editForm.email}
+                        onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))}
+                        style={{ width: "100%", boxSizing: "border-box" }}
+                      />
+                    </div>
+
+                    <div className={styles.inputGroup}>
+                      <label>Nueva Contraseña</label>
+                      <input
+                        type="text"
+                        className={styles.searchInput}
+                        placeholder="Déjalo en blanco para no cambiarla"
+                        value={editForm.password}
+                        onChange={(e) => setEditForm((f) => ({ ...f, password: e.target.value }))}
+                        style={{ width: "100%", boxSizing: "border-box" }}
+                        minLength={8}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {!loadingEditAccount && !editIsRegistered && (
+                  <p style={{ fontSize: "13px", color: "#94a3b8", fontStyle: "italic" }}>
+                    Este empleado aún no tiene cuenta en la Academia. Genera la cuenta primero
+                    para poder editar su correo y contraseña.
+                  </p>
+                )}
 
                 {editError && (
                   <div
